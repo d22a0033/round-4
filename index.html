@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aquatic Medicine: 3D Pokémon-Style 1v1 Battle</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Segoe+UI:wght@600;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #04111d; color: #f8fafc; margin: 0; padding: 18px; display: flex; justify-content: center; }
+    .game-wrapper { width: 100%; max-width: 1200px; background: #0b1929; border: 3px solid #38bdf8; border-radius: 18px; overflow: hidden; box-shadow: 0 20px 55px rgba(0,0,0,0.9); }
+
+    /* Top Header */
+    .top-bar { background: linear-gradient(90deg, #071928, #0f2940, #071928); padding: 16px 20px; display: flex; justify-content: center; align-items: center; border-bottom: 2px solid #1e4260; gap: 10px; flex-wrap: wrap; }
+    .top-bar h2 { position: relative; margin: 0; color: #fde047; font-family: 'Press Start 2P', monospace; font-size: clamp(0.75rem, 2vw, 1.12rem); line-height: 1.7; letter-spacing: 1px; text-align: center; text-shadow: 0 0 7px rgba(250, 204, 21, 0.8), 0 0 18px rgba(56, 189, 248, 0.45); }
+    .top-bar h2::before, .top-bar h2::after { content: '✦'; position: absolute; top: 50%; color: #38bdf8; font-family: 'Segoe UI', sans-serif; font-size: 1.35em; text-shadow: 0 0 10px rgba(56, 189, 248, 0.9); transform: translateY(-50%); }
+    .top-bar h2::before { right: calc(100% + 14px); }
+    .top-bar h2::after { left: calc(100% + 14px); }
+    @media (max-width: 560px) { .top-bar { padding: 12px 16px; } .top-bar h2::before { right: calc(100% + 7px); } .top-bar h2::after { left: calc(100% + 7px); } }
+    .timer-pill { background: #dc2626; color: #fff; font-weight: 900; padding: 5px 16px; border-radius: 20px; font-size: 0.92rem; }
+
+    /* 3D Viewport Container */
+    .viewport-wrap { position: relative; width: 100%; height: clamp(430px, 58vh, 620px); background: #041e30; overflow: hidden; }
+    #threeCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+      background:
+        radial-gradient(ellipse at 50% -12%, rgba(186, 230, 253, 0.46) 0%, rgba(56, 189, 248, 0.18) 24%, transparent 54%),
+        radial-gradient(ellipse at 12% 42%, rgba(14, 165, 233, 0.14), transparent 42%),
+        radial-gradient(ellipse at 88% 55%, rgba(20, 184, 166, 0.12), transparent 40%),
+        linear-gradient(180deg, #0b5270 0%, #07506b 28%, #06364f 67%, #041e30 100%);
+    }
+    #threeCanvas:active { cursor: grabbing; }
+
+    /* Screen Flash Effect on Hit */
+    .hit-flash { position: absolute; inset: 0; background: #e0f2fe; opacity: 0; pointer-events: none; z-index: 15; transition: opacity 0.08s; }
+    .arena-controls { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .arena-hint { padding: 7px 10px; border-radius: 8px; background: rgba(4, 30, 48, 0.82); color: #e2e8f0; font-size: 0.72rem; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .camera-reset { border: 1px solid #7dd3fc; border-radius: 8px; padding: 7px 10px; background: #0c4a6e; color: #fff; font-weight: 700; cursor: pointer; }
+    .camera-reset:hover { background: #0369a1; }
+    .music-toggle { border: 1px solid #a7f3d0; border-radius: 8px; padding: 7px 10px; background: #065f46; color: #fff; font-weight: 700; cursor: pointer; }
+    .music-toggle:hover { background: #047857; }
+    @media (max-width: 720px) {
+      body { padding: 8px; }
+      .viewport-wrap { height: 460px; }
+    }
+    @media (max-width: 560px) {
+      .viewport-wrap { height: 430px; }
+      .arena-controls { top: 8px; right: 8px; gap: 5px; }
+      .arena-hint { max-width: 145px; font-size: 0.62rem; }
+      .camera-reset, .music-toggle { padding: 6px 8px; font-size: 0.7rem; }
+    }
+
+    /* Gen-4 Pokémon Style Floating HP Plates */
+    .pkmn-hud { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 6; }
+    .pkmn-plate {
+      position: absolute;
+      background: #f8fafc;
+      color: #1e293b;
+      border: 4px solid #334155;
+      border-radius: 14px 4px 14px 4px;
+      padding: 8px 14px;
+      width: 265px;
+      box-shadow: 0 6px 0 #0f172a, 0 10px 20px rgba(0,0,0,0.6);
+    }
+    .plate-top-left, .plate-bottom-right {
+      left: 0;
+      top: 0;
+      width: min(265px, calc(100% - 16px));
+      transform: translate(-50%, -100%);
+    }
+
+    .pkmn-row { display: flex; justify-content: space-between; align-items: center; font-family: 'Press Start 2P', monospace; font-size: 0.68rem; margin-bottom: 6px; color: #0f172a; }
+    .hp-shell { background: #334155; padding: 3px; border-radius: 6px; display: flex; align-items: center; gap: 6px; }
+    .hp-label { font-family: 'Press Start 2P', monospace; font-size: 0.55rem; color: #facc15; padding-left: 3px; }
+    .hp-track { flex: 1; height: 10px; background: #1e293b; border-radius: 4px; overflow: hidden; }
+    .hp-fill { height: 100%; width: 100%; background: #22c55e; transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s; }
+    .hp-num { font-family: 'Press Start 2P', monospace; font-size: 0.62rem; text-align: right; margin-top: 5px; color: #334155; }
+
+    /* Gen-4 Classic Bottom Dialogue Box */
+    .pkmn-textbox {
+      position: absolute;
+      bottom: 10px;
+      left: 14px;
+      right: 14px;
+      min-height: 88px;
+      background: #f8fafc;
+      color: #0f172a;
+      border: 4px solid #475569;
+      outline: 3px solid #0f172a;
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      z-index: 12;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.65);
+    }
+    .pkmn-dialog-text {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      letter-spacing: 0.4px;
+      color: #0f172a;
+      flex: 1;
+      min-width: 180px;
+      white-space: pre-line;
+    }
+    .pkmn-law-badge {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 1.02rem;
+      font-weight: 600;
+      line-height: 1.48;
+      padding: 12px 16px;
+      border-radius: 10px;
+      flex: 1.5;
+      max-width: 58%;
+      min-width: 240px;
+      text-align: left;
+      border: 2px solid #93c5fd;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
+    }
+    @media (max-width: 680px) {
+      .pkmn-law-badge {
+        max-width: 100%;
+        width: 100%;
+      }
+    }
+
+    /* Customizer Panel */
+    .custom-panel { padding: 20px 22px; background: #0f2538; border-top: 2px solid #1e4260; }
+    .custom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .custom-grid, .decks-grid { grid-template-columns: 1fr; } }
+    .p-box { background: #081826; padding: 12px; border-radius: 12px; border: 2px solid #1e4260; }
+    .p-box h3 { margin: 0 0 8px; font-size: 0.92rem; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    label { display: block; font-size: 0.75rem; color: #94a3b8; font-weight: 700; margin-bottom: 3px; }
+    input[type="text"], select { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid #335b7a; background: #0f2538; color: #f8fafc; font-size: 0.85rem; }
+    .swatches { display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+    .swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid #fff; transition: transform 0.15s; }
+    .swatch:hover { transform: scale(1.2); }
+    .btn-launch { width: 100%; margin-top: 12px; padding: 12px; background: linear-gradient(90deg, #16a34a, #22c55e); color: #052e16; font-weight: 900; font-size: 1rem; border: none; border-radius: 10px; cursor: pointer; }
+    .btn-launch:hover { filter: brightness(1.06); }
+
+    /* Battle Quiz & Decks */
+    .battle-panel { display: none; }
+    body.battle-active .battle-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body.battle-active .battle-panel .decks-grid { flex: 1 1 auto; grid-template-rows: auto 1fr; align-content: stretch; }
+    .q-banner { background: #071928; padding: 16px 22px 18px; border-top: 3px solid #facc15; border-bottom: 2px solid #1e4260; text-align: center; }
+    .q-banner h3 { margin: 0 0 8px; color: #facc15; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; }
+    .q-banner p { margin: 0 auto; max-width: 1200px; color: #fff; font-size: clamp(1.5rem, 2.8vw, 2.15rem); font-weight: 800; line-height: 1.35; }
+
+    .decks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px 20px; background: #0f2538; }
+    .answer-instruction { grid-column: 1 / -1; margin: -5px 0 -7px; color: #bae6fd; text-align: center; font-size: 0.95rem; font-weight: 700; }
+    .deck-col { background: #081826; padding: 10px; border-radius: 12px; border: 2px solid #1e4260; display: flex; flex-direction: column; }
+    .deck-head { font-size: 0.78rem; font-weight: 800; color: #94a3b8; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .ans-btn { width: 100%; text-align: left; background: #0f2538; color: #f8fafc; border: 2px solid #335b7a; padding: 9px 11px; margin-bottom: 6px; border-radius: 8px; cursor: pointer; font-size: 0.96rem; line-height: 1.3; display: flex; align-items: center; gap: 8px; transition: 0.15s; }
+    .ans-btn:hover:not(:disabled) { border-color: #38bdf8; background: #163a57; transform: translateX(3px); }
+    .ans-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .key-cap { background: #facc15; color: #0f172a; font-weight: 900; padding: 2px 7px; border-radius: 4px; font-size: 0.78rem; }
+    .stun-txt { color: #f87171; font-size: 0.78rem; font-weight: 800; text-align: center; height: 16px; }
+
+    /* Winner Screen */
+    .winner-panel { display: none; padding: 24px; text-align: center; background: #071928; }
+    .winner-panel h1 { color: #facc15; margin: 0 0 8px; font-size: 1.7rem; }
+
+    /* Keep the active battle and both answer decks within the visible screen. */
+    body.battle-active { min-height: 100vh; min-height: 100dvh; padding: 8px; overflow: hidden; }
+    body.battle-active .game-wrapper {
+      height: calc(100vh - 16px);
+      height: calc(100dvh - 16px);
+      display: flex;
+      flex-direction: column;
+    }
+    body.battle-active .top-bar { flex: 0 0 auto; padding: 8px 16px; }
+    body.battle-active .viewport-wrap { flex: 0 0 auto; height: clamp(190px, 34vh, 330px); }
+    body.battle-active .battle-panel { flex: 1 1 auto; min-height: 0; }
+    body.battle-active:not(.attack-focus):not(.game-over) .viewport-wrap { height: clamp(220px, 38vh, 360px); }
+    body.attack-focus .viewport-wrap { flex: 1 1 auto; height: auto; min-height: 0; }
+    body.attack-focus #battlePanel { display: none !important; }
+    body.game-over .viewport-wrap { flex: 1 1 auto; height: auto; min-height: 0; }
+    body.game-over #pkmnHud { display: none !important; }
+    body.game-over .winner-panel {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      padding: 8px 14px;
+    }
+    body.game-over .winner-panel h1 { margin: 0; font-size: clamp(1rem, 2.2vw, 1.45rem); }
+    body.game-over .winner-panel p { display: none; }
+    body.game-over .winner-panel .btn-launch {
+      width: auto;
+      max-width: none !important;
+      margin: 0 !important;
+      padding: 9px 14px;
+      font-size: 0.82rem;
+    }
+    body.battle-active .q-banner { padding: 8px 14px 10px; }
+    body.battle-active .q-banner h3 { margin-bottom: 4px; font-size: 0.78rem; }
+    body.battle-active .q-banner p { font-size: clamp(1.2rem, 2.35vw, 1.8rem); line-height: 1.3; }
+    body.battle-active .decks-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 8px 12px;
+    }
+    body.battle-active .answer-instruction { margin: -2px 0 0; font-size: 0.82rem; }
+    body.battle-active .deck-col { padding: 8px; }
+    body.battle-active .ans-btn { padding: 8px 10px; margin-bottom: 5px; font-size: 0.9rem; line-height: 1.25; }
+    body.battle-active .deck-head { font-size: 0.7rem; }
+    @media (max-width: 560px) {
+      body.battle-active { padding: 4px; }
+      body.battle-active .game-wrapper { height: calc(100vh - 8px); height: calc(100dvh - 8px); }
+      body.battle-active:not(.attack-focus):not(.game-over) .viewport-wrap { height: clamp(200px, 34vh, 300px); }
+      body.game-over .winner-panel { gap: 8px; padding: 7px 10px; }
+      body.game-over .winner-panel h1 { font-size: 0.95rem; }
+      body.battle-active .viewport-wrap { height: clamp(150px, 25vh, 230px); }
+      body.battle-active .decks-grid { gap: 6px; padding: 6px; }
+      body.battle-active .deck-col { padding: 6px; }
+      body.battle-active .deck-head { font-size: 0.62rem; }
+      body.battle-active .ans-btn { padding: 6px; font-size: 0.78rem; gap: 5px; }
+      body.battle-active .key-cap { padding: 2px 5px; font-size: 0.68rem; }
+    }
+    @media (max-height: 600px) {
+      body.battle-active:not(.attack-focus):not(.game-over) .viewport-wrap { height: 200px; }
+      body.battle-active .q-banner { padding: 5px 12px 6px; }
+      body.battle-active .decks-grid { padding-top: 5px; padding-bottom: 5px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <div class="top-bar">
+    <h2>LAGAMON QUIZ BATTLE</h2>
+  </div>
+
+  <!-- LIVE 3D WEBGL ARENA -->
+  <div class="viewport-wrap" id="viewportWrap">
+    <canvas id="threeCanvas"></canvas>
+    <div class="arena-controls">
+      <span class="arena-hint">Drag to rotate · Scroll to zoom</span>
+      <button class="camera-reset" id="cameraReset" type="button">Reset view</button>
+      <button class="music-toggle" id="musicToggle" type="button" aria-pressed="false">♫ Music: Off</button>
+    </div>
+    <div class="hit-flash" id="hitFlash"></div>
+
+    <!-- Gen-4 Pokémon Floating Plates -->
+    <div class="pkmn-hud" id="pkmnHud">
+      <div class="pkmn-plate plate-top-left">
+        <div class="pkmn-row"><span id="hudP2Name">TATSUGIRI</span></div>
+        <div class="hp-shell">
+          <span class="hp-label">HP</span>
+          <div class="hp-track"><div class="hp-fill" id="p2HpBar"></div></div>
+        </div>
+        <div class="hp-num" id="p2HpTxt">10 / 10</div>
+      </div>
+
+      <div class="pkmn-plate plate-bottom-right">
+        <div class="pkmn-row"><span id="hudP1Name">MAGIKARP</span></div>
+        <div class="hp-shell">
+          <span class="hp-label">HP</span>
+          <div class="hp-track"><div class="hp-fill" id="p1HpBar"></div></div>
+        </div>
+        <div class="hp-num" id="p1HpTxt">10 / 10</div>
+      </div>
+    </div>
+
+    <!-- Gen-4 Attack Cutaway Dialogue Box -->
+    <div class="pkmn-textbox" id="pkmnTextbox">
+      <div class="pkmn-dialog-text" id="pkmnDialogText">What will MAGIKARP do?</div>
+      <div class="pkmn-law-badge" id="pkmnLawBadge">Aquatic Medicine Fact</div>
+    </div>
+  </div>
+
+  <!-- PHASE 1: AVATAR CUSTOMIZER -->
+  <div class="custom-panel" id="customPanel">
+    <div class="custom-grid">
+      <div class="p-box" style="border-color:#38bdf8;">
+        <h3 style="color:#38bdf8;">🔵 PLAYER 1 (Keys: 1, 2, 3, 4)</h3>
+        <div class="row-2">
+          <div>
+            <label>Player Name</label>
+            <input type="text" id="p1Name" value="MAGIKARP" maxlength="12">
+          </div>
+          <div>
+            <label>3D Aquatic Partner</label>
+            <select id="p1Model" onchange="rebuild3DAvatars()">
+              <option value="magikarp">🐟 Magikarp </option>
+              <option value="tatsugiri">🍣 Tatsugiri </option>
+              <option value="shellder">🐚 Shellder </option>
+              <option value="mantine">🌊 Mantine </option>
+              <option value="goldeen">🐠 Goldeen </option>
+              <option value="squirtle">🐢 Squirtle </option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div>
+            <label>3D Headgear</label>
+            <select id="p1Gear" onchange="rebuild3DAvatars()">
+              <option value="none">✨ Classic (None)</option>
+              <option value="siren">🚨 Lab Beacon</option>
+              <option value="shield">🛡️ Biosecurity Halo</option>
+              <option value="crown">👑 Chief Vet Crown</option>
+            </select>
+          </div>
+          <div>
+            <label>Signature Move</label>
+            <select id="p1Move">
+              <option value="MS-222 PULSE">💧 MS-222 Pulse</option>
+              <option value="FORMALIN BLAST">🧪 Formalin Blast</option>
+              <option value="BUTORPHANOL STRIKE">💉 Butorphanol Strike</option>
+            </select>
+          </div>
+        </div>
+        <div class="swatches">
+          <label style="margin:0 6px 0 0;">Disc & Tint:</label>
+          <div class="swatch" style="background:#e65f47;" onclick="set3DColor(1, 0xe65f47)"></div>
+          <div class="swatch" style="background:#8a78b5;" onclick="set3DColor(1, 0x8a78b5)"></div>
+          <div class="swatch" style="background:#2d4a8a;" onclick="set3DColor(1, 0x2d4a8a)"></div>
+          <div class="swatch" style="background:#6cb8c9;" onclick="set3DColor(1, 0x6cb8c9)"></div>
+          <div class="swatch" style="background:#f59e0b;" onclick="set3DColor(1, 0xf59e0b)"></div>
+        </div>
+      </div>
+
+      <div class="p-box" style="border-color:#f43f5e;">
+        <h3 style="color:#f43f5e;">🔴 PLAYER 2 (Keys: 7, 8, 9, 0)</h3>
+        <div class="row-2">
+          <div>
+            <label>Player Name</label>
+            <input type="text" id="p2Name" value="TATSUGIRI" maxlength="12">
+          </div>
+          <div>
+            <label>3D Aquatic Partner</label>
+            <select id="p2Model" onchange="rebuild3DAvatars()">
+              <option value="tatsugiri">🍣 Tatsugiri </option>
+              <option value="shellder">🐚 Shellder </option>
+              <option value="mantine">🌊 Mantine </option>
+              <option value="goldeen">🐠 Goldeen </option>
+              <option value="squirtle">🐢 Squirtle </option>
+              <option value="magikarp">🐟 Magikarp </option>
+            </select>
+          </div>
+        </div>
+        <div class="row-2">
+          <div>
+            <label>3D Headgear</label>
+            <select id="p2Gear" onchange="rebuild3DAvatars()">
+              <option value="none">✨ Classic (None)</option>
+              <option value="shield">🛡️ Biosecurity Halo</option>
+              <option value="siren">🚨 Lab Beacon</option>
+              <option value="crown">👑 Chief Vet Crown</option>
+            </select>
+          </div>
+          <div>
+            <label>Signature Move</label>
+            <select id="p2Move">
+              <option value="MALACHITE BEAM">🌿 Malachite Beam</option>
+              <option value="MS-222 PULSE">💧 MS-222 Pulse</option>
+              <option value="FORMALIN BLAST">🧪 Formalin Blast</option>
+            </select>
+          </div>
+        </div>
+        <div class="swatches">
+          <label style="margin:0 6px 0 0;">Disc & Tint:</label>
+          <div class="swatch" style="background:#f27244;" onclick="set3DColor(2, 0xf27244)"></div>
+          <div class="swatch" style="background:#f43f5e;" onclick="set3DColor(2, 0xf43f5e)"></div>
+          <div class="swatch" style="background:#8a78b5;" onclick="set3DColor(2, 0x8a78b5)"></div>
+          <div class="swatch" style="background:#06b6d4;" onclick="set3DColor(2, 0x06b6d4)"></div>
+          <div class="swatch" style="background:#eab308;" onclick="set3DColor(2, 0xeab308)"></div>
+        </div>
+      </div>
+    </div>
+    <button class="btn-launch" onclick="enterBattle()">⚡ LOCK IN & ENTER POKÉMON ARENA!</button>
+  </div>
+
+  <!-- PHASE 2: BATTLE QUESTIONS & SPLIT DECKS -->
+  <div class="battle-panel" id="battlePanel">
+    <div class="q-banner">
+      <h3 id="qTitle">ROUND 1</h3>
+      <p id="qText">Loading question...</p>
+    </div>
+
+    <div class="decks-grid">
+      <p class="answer-instruction">Fastest correct answer attacks first</p>
+      <div class="deck-col" style="border-color:#38bdf8;">
+        <div class="deck-head"><span style="color:#38bdf8;">PLAYER 1 MOVES</span><span>Press 1 - 4</span></div>
+        <div id="p1Deck"></div>
+        <div class="stun-txt" id="p1Stun"></div>
+      </div>
+      <div class="deck-col" style="border-color:#f43f5e;">
+        <div class="deck-head"><span style="color:#f43f5e;">PLAYER 2 MOVES</span><span>Press 7 - 0</span></div>
+        <div id="p2Deck"></div>
+        <div class="stun-txt" id="p2Stun"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 3: WINNER -->
+  <div class="winner-panel" id="winnerPanel">
+    <h1 id="winHeadline">🏆 PLAYER 1 WINS!</h1>
+    <p id="winDesc" style="color:#cbd5e1; max-width:600px; margin:0 auto 16px;"></p>
+    <button class="btn-launch" style="max-width:280px; margin:auto;" onclick="location.reload()">🔄 Play Rematch</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+  // Canon signature moves where available; otherwise use a move strongly associated with the species.
+  const SIGNATURE_MOVES = {
+    magikarp: { name: "SPLASH", label: "💦 Splash" },
+    tatsugiri: { name: "ORDER UP", label: "🍣 Order Up" },
+    shellder: { name: "CLAMP", label: "🐚 Clamp" },
+    mantine: { name: "BUBBLE BEAM", label: "🫧 Bubble Beam" },
+    goldeen: { name: "HORN ATTACK", label: "🦄 Horn Attack" },
+    squirtle: { name: "WATER GUN", label: "💧 Water Gun" }
+  };
+
+  const questions = [
+    {
+      q: "A fish should be placed in water containing the induction concentration of anaesthetic during recovery.",
+      options: ["TRUE", "FALSE"],
+      correct: "FALSE",
+      ref: "Recovery requires clean, adequately oxygenated, anaesthetic-free water."
+    },
+    {
+      q: "In histopathological diagnosis of Branchiomycosis, intrahyphal eosinophilic round bodies (apleospores) are absent from the gill blood vessels.",
+      options: ["TRUE", "FALSE"],
+      correct: "FALSE",
+      ref: "In histopathological diagnosis of Branchiomycosis, intrahyphal eosinophilic round bodies (apleospores) are present in the gill blood vessels."
+    },
+    {
+      q: "Epizootic Ulcerative Syndrome (EUS) was first reported in farmed ayu in Japan in 1971 before spreading across Asia.",
+      options: ["TRUE", "FALSE"],
+      correct: "TRUE",
+      ref: "Epizootic Ulcerative Syndrome (EUS) was first reported in farmed ayu in Japan in 1971 before spreading across Asia."
+    },
+    {
+      q: "In aquatic immersion anaesthesia, doubling the dose of the anaesthetic agent generally results in a faster induction time and a longer, safer recovery window.",
+      options: ["TRUE", "FALSE"],
+      correct: "FALSE",
+      ref: "Doubling the dose of an anaesthetic agent generally results in faster induction, but narrows the safety margin and does not produce a longer, safer recovery window."
+    },
+    {
+      q: "Lowering the water temperature during immersion anaesthesia generally decreases the metabolic rate of poikilothermic fish, leading to slower induction and prolonged recovery times.",
+      options: ["TRUE", "FALSE"],
+      correct: "TRUE",
+      ref: "Lowering the water temperature decreases the metabolic rate of poikilothermic fish, leading to slower induction and prolonged recovery times."
+    },
+    {
+      q: "During Stage III (surgical plane) anaesthesia in teleost fish, opercular (gill cover) movement completely ceases, requiring immediate transfer to recovery water to prevent mortality.",
+      options: ["TRUE", "FALSE"],
+      correct: "FALSE",
+      ref: "During Stage III (surgical plane) anaesthesia, opercular movement is slow and regular; complete cessation of opercular movement occurs in Stage IV (overdose/medullary collapse)."
+    },
+    {
+      q: "Autoclaved pond water (APW) used for culturing aquatic fungi should be collected from a pond with healthy fish so microelements are adequate.",
+      options: ["TRUE", "FALSE"],
+      correct: "TRUE",
+      ref: "Autoclaved pond water (APW) used for culturing aquatic fungi should be collected from a pond with healthy fish so microelements are adequate."
+    },
+    {
+      q: "Grocott's and PAS stains are only useful for external skin swabs and cannot demonstrate Aphanomyces invadans hyphae in muscle tissue.",
+      options: ["TRUE", "FALSE"],
+      correct: "FALSE",
+      ref: "Grocott's and PAS stains are used on histopathological tissue sections to demonstrate invasive Aphanomyces invadans hyphae in muscle tissue."
+    },
+    {
+      q: "A combination of formalin and malachite green is noted as the most effective treatment for minimizing fungus on fish eggs.",
+      options: ["TRUE", "FALSE"],
+      correct: "TRUE",
+      ref: "A combination of formalin and malachite green is noted as the most effective treatment for minimizing fungus on fish eggs."
+    },
+    {
+      q: "MS-222 stands for tricaine methanesulfonate.",
+      options: ["TRUE", "FALSE"],
+      correct: "TRUE",
+      ref: "MS-222 stands for tricaine methanesulfonate."
+    },
+    {
+      q: "What is the primary cause of fungal diseases in fish?",
+      options: [
+        "Obligate viral vectors",
+        "Opportunistic pathogens attacking weakened or stressed fish",
+        "Genetic mutations in juvenile fish",
+        "Excessive dietary protein"
+      ],
+      correct: "Opportunistic pathogens attacking weakened or stressed fish",
+      ref: "Fungal diseases in fish are caused by opportunistic pathogens that attack weakened or stressed fish."
+    },
+    {
+      q: "Which species are listed as causative agents of Saprolegniasis (Cotton Wool Disease)?",
+      options: [
+        "Branchiomyces sanguinis and B. demigrans",
+        "Aphanomyces invadans and A. piscicida",
+        "Saprolegnia ferax, S. parasitica, and S. diclina",
+        "Ichthyophonus hoferi and Dermocystidium spp."
+      ],
+      correct: "Saprolegnia ferax, S. parasitica, and S. diclina",
+      ref: "Saprolegnia ferax, S. parasitica, and S. diclina cause Cotton Wool Disease."
+    },
+    {
+      q: "When Saprolegniasis affects a large area of a fish's skin or gills, what directly causes the fish to die?",
+      options: [
+        "Liver failure",
+        "Osmotic or respiratory problems",
+        "Nervous system paralysis",
+        "Cardiac tamponade"
+      ],
+      correct: "Osmotic or respiratory problems",
+      ref: "Fish die due to osmotic or respiratory problems if the affected area of skin or gills is large."
+    },
+    {
+      q: "Which antifungal treatment for fish is explicitly noted as NOT suitable for smooth-skinned fish?",
+      options: [
+        "Copper sulfate (CuSO4)",
+        "Malachite green",
+        "Potassium permanganate",
+        "Formalin"
+      ],
+      correct: "Potassium permanganate",
+      ref: "Potassium permanganate is noted as not suitable for smooth-skinned fish."
+    },
+    {
+      q: "Which of the following is one of the four listed prevention strategies for fish fungal diseases?",
+      options: [
+        "Administering prophylactic antibiotics monthly",
+        "Keeping fish in total darkness",
+        "Quarantining new fish and avoiding overcrowding",
+        "Lowering water temperature below 10 °C"
+      ],
+      correct: "Quarantining new fish and avoiding overcrowding",
+      ref: "The four prevention strategies are maintaining water quality, quarantining new fish, providing a balanced diet, and avoiding overcrowding."
+    },
+    {
+      q: "Which statement accurately describes 2-Phenoxyethanol as a fish anesthetic?",
+      options: [
+        "It is a mild toxin that may cause skin irritation and eye contact should be avoided",
+        "It is completely non-irritating to skin and eyes",
+        "It has a very narrow safety margin",
+        "It is a white crystalline powder that acidifies water"
+      ],
+      correct: "It is a mild toxin that may cause skin irritation and eye contact should be avoided",
+      ref: "2-Phenoxyethanol is a mild toxin that may cause skin irritation; avoid eye contact."
+    },
+    {
+      q: "Why is Eugenol NOT recommended for invasive surgeries in fish?",
+      options: [
+        "It takes over 30 minutes to induce anesthesia",
+        "It has a low analgesic effect",
+        "It causes immediate cardiac arrest at 30 mg/L",
+        "It is too expensive for clinical use"
+      ],
+      correct: "It has a low analgesic effect",
+      ref: "Eugenol is not recommended for invasive surgeries due to its low analgesic effect."
+    },
+    {
+      q: "What is the required withdrawal time when MS-222 is used with food fish in the United States?",
+      options: [
+        "3 days",
+        "7 days",
+        "14 days",
+        "21 days"
+      ],
+      correct: "21 days",
+      ref: "MS-222 has a 21-day withdrawal time when used with food fish in the US."
+    },
+    {
+      q: "Which of the following is a listed disadvantage of MS-222?",
+      options: [
+        "It is insoluble in water",
+        "It is only effective in a single fish species",
+        "It produces an acidic pH and acts as a hypoxic agent",
+        "It cannot be buffered with sodium bicarbonate"
+      ],
+      correct: "It produces an acidic pH and acts as a hypoxic agent",
+      ref: "Disadvantages of MS-222 include being expensive, changing blood parameters, acting as a hypoxic agent, and producing an acidic pH."
+    },
+    {
+      q: "According to the PHARMAQ dosing table, what is the MS-222 dose for Atlantic halibut (Hippoglosus hippoglosus)?",
+      options: [
+        "70 mg/L",
+        "75 mg/L",
+        "100 mg/L",
+        "200 mg/L"
+      ],
+      correct: "200 mg/L",
+      ref: "Atlantic halibut (Hippoglosus hippoglosus) requires a 200 mg/L dose of MS-222."
+    }
+  ];
+
+  // --- THREE.JS UNDERWATER ARENA SETUP ---
+  const canvas = document.getElementById("threeCanvas");
+  const scene = new THREE.Scene();
+  // Let the CSS ocean gradient behind the canvas show through the WebGL scene.
+  scene.background = null;
+  scene.fog = new THREE.FogExp2(0x041e30, 0.042);
+
+  const camera = new THREE.PerspectiveCamera(42, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
+  const DEFAULT_CAM_POS = new THREE.Vector3(-4.2, 3.3, 6.4);
+  const DEFAULT_CAM_LOOK = new THREE.Vector3(0.4, 1.2, -0.6);
+  camera.position.copy(DEFAULT_CAM_POS);
+  camera.lookAt(DEFAULT_CAM_LOOK);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  // 3-Point Underwater Lighting
+  scene.add(new THREE.HemisphereLight(0x7dd3fc, 0x082f49, 0.9));
+
+  const dirLight = new THREE.DirectionalLight(0xe0f2fe, 1.45);
+  dirLight.position.set(4, 12, 6);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  dirLight.shadow.radius = 4;
+  dirLight.shadow.camera.near = 1;
+  dirLight.shadow.camera.far = 30;
+  dirLight.shadow.camera.left = -9;
+  dirLight.shadow.camera.right = 9;
+  dirLight.shadow.camera.top = 9;
+  dirLight.shadow.camera.bottom = -9;
+  scene.add(dirLight);
+
+  const backLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+  backLight.position.set(-6, 5, -6);
+  scene.add(backLight);
+
+  // Deep Sandy Teal Reef Floor
+  const floor = new THREE.Mesh(
+    new THREE.CylinderGeometry(28, 28, 0.3, 64),
+    new THREE.MeshStandardMaterial({ color: 0x0b344a, roughness: 0.85, metalness: 0.05 })
+  );
+  floor.position.y = -0.15;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  for (let r = 6; r <= 12; r += 3) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(r, 0.04, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.45 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.02;
+    scene.add(ring);
+  }
+
+  // Reef decorations along the arena edge, kept clear of the battle platforms.
+  const reefDecor = new THREE.Group();
+  scene.add(reefDecor);
+
+  const seaweedMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.65 })
+  ];
+  const leafMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x22a06b, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.55 })
+  ];
+
+  function addSeaweed(x, z, scale = 1) {
+    const patch = new THREE.Group();
+    patch.position.set(x, 0, z);
+    patch.scale.setScalar(scale);
+
+    for (let stemIndex = 0; stemIndex < 3; stemIndex++) {
+      const offsetX = (stemIndex - 1) * 0.25;
+      const height = 1.25 + Math.random() * 0.8;
+      const sway = (Math.random() - 0.5) * 0.55;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(offsetX, 0.05, 0),
+        new THREE.Vector3(offsetX - sway * 0.25, height * 0.35, 0),
+        new THREE.Vector3(offsetX + sway * 0.45, height * 0.72, 0),
+        new THREE.Vector3(offsetX + sway, height, 0)
+      ]);
+      const stem = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 12, 0.055, 7, false),
+        seaweedMaterials[stemIndex % seaweedMaterials.length]
+      );
+      patch.add(stem);
+
+      for (let leafIndex = 0; leafIndex < 3; leafIndex++) {
+        const side = leafIndex % 2 === 0 ? -1 : 1;
+        const leaf = new THREE.Mesh(
+          new THREE.SphereGeometry(0.23, 10, 8),
+          leafMaterials[(stemIndex + leafIndex) % leafMaterials.length]
+        );
+        leaf.scale.set(0.38, 1.5, 0.28);
+        leaf.position.set(offsetX + side * 0.19, height * (0.3 + leafIndex * 0.2), 0);
+        leaf.rotation.z = side * -0.55;
+        patch.add(leaf);
+      }
+    }
+    reefDecor.add(patch);
+  }
+
+  [[-5.1, -4.2, 1.15], [5.2, -4.4, 1.05], [-5.7, 1.2, 0.8], [5.6, 1.4, 0.85], [0, -7.1, 0.9]]
+    .forEach(([x, z, scale]) => addSeaweed(x, z, scale));
+
+  // Soft coral branches and rounded reef stones add color at the arena perimeter.
+  function addCoral(x, z, color) {
+    const coral = new THREE.Group();
+    coral.position.set(x, 0, z);
+    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+    const branches = [
+      [[0, 0.05, 0], [-0.12, 0.48, 0], [-0.34, 0.82, 0]],
+      [[0, 0.05, 0], [0.12, 0.58, 0], [0.36, 0.94, 0]],
+      [[0.02, 0.24, 0], [0.4, 0.48, 0], [0.55, 0.72, 0]]
+    ];
+    branches.forEach(points => {
+      const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)));
+      coral.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.09, 7, false), material));
+    });
+    reefDecor.add(coral);
+
+    const stone = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({ color: 0x536b70, roughness: 0.95 })
+    );
+    stone.scale.set(1.3, 0.55, 0.9);
+    stone.position.set(x + 0.35, 0.18, z + 0.1);
+    reefDecor.add(stone);
+  }
+  addCoral(-4.8, -5.8, 0xf472b6);
+  addCoral(4.8, -6.1, 0xfb923c);
+  addCoral(-6.2, -1.5, 0xa78bfa);
+
+  // Tiny reef fish swim in the distance behind the players.
+  const backgroundFish = [];
+  function createBackgroundFish(color, x, y, z, speed, direction) {
+    const fish = new THREE.Group();
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.05 });
+    const finMaterial = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.45 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), bodyMaterial);
+    body.scale.set(1.45, 0.72, 0.58);
+    fish.add(body);
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.38, 4), finMaterial);
+    tail.rotation.z = Math.PI / 2;
+    tail.position.x = -0.48;
+    fish.add(tail);
+
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 4), finMaterial);
+    fin.position.set(-0.02, 0.18, 0);
+    fin.rotation.z = Math.PI;
+    fish.add(fin);
+
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0x082f49 })
+    );
+    eye.position.set(0.29, 0.04, 0.15);
+    fish.add(eye);
+
+    fish.position.set(x, y, z);
+    fish.scale.x = direction;
+    scene.add(fish);
+    backgroundFish.push({ fish, speed, direction, baseY: y, phase: Math.random() * Math.PI * 2 });
+  }
+  createBackgroundFish(0xfbbf24, -4.6, 3.2, -6.4, 0.42, 1);
+  createBackgroundFish(0x67e8f9, 0.1, 4.1, -7.4, 0.3, -1);
+  createBackgroundFish(0xfb7185, 4.8, 2.8, -6.8, 0.36, -1);
+  createBackgroundFish(0xc4b5fd, -1.9, 2.4, -8.2, 0.24, 1);
+
+  // Floating Underwater Bubbles & Plankton Particles
+  const bubbleCount = 240;
+  const bubbleGeo = new THREE.BufferGeometry();
+  const bubblePos = new Float32Array(bubbleCount * 3);
+  for (let i = 0; i < bubbleCount; i++) {
+    bubblePos[i * 3] = (Math.random() - 0.5) * 26;
+    bubblePos[i * 3 + 1] = Math.random() * 12;
+    bubblePos[i * 3 + 2] = (Math.random() - 0.5) * 26;
+  }
+  bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos, 3));
+  const bubbleMat = new THREE.PointsMaterial({
+    color: 0xbae6fd,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.62
+  });
+  const bubbles = new THREE.Points(bubbleGeo, bubbleMat);
+  scene.add(bubbles);
+
+  function createPokemonDisc(x, z, radius, accentColor) {
+    const group = new THREE.Group();
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius * 1.08, 0.22, 40),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.12 })
+    );
+    disc.receiveShadow = true;
+    disc.castShadow = true;
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.72, 0.06, 12, 40),
+      new THREE.MeshBasicMaterial({ color: 0x64748b })
+    );
+    innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.12;
+    const outerGlow = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 1.03, 0.06, 12, 40),
+      new THREE.MeshBasicMaterial({ color: accentColor })
+    );
+    outerGlow.rotation.x = Math.PI / 2; outerGlow.position.y = 0.11;
+    group.add(disc, innerRing, outerGlow);
+    group.position.set(x, 0.11, z);
+    scene.add(group);
+    return outerGlow;
+  }
+
+  const P1_POS = new THREE.Vector3(-2.2, 0.22, 2.0);
+  const P2_POS = new THREE.Vector3(2.4, 0.22, -2.2);
+
+  let p1Color = 0xe65f47, p2Color = 0xf27244;
+  const p1DiscGlow = createPokemonDisc(P1_POS.x, P1_POS.z, 1.75, 0x38bdf8);
+  const p2DiscGlow = createPokemonDisc(P2_POS.x, P2_POS.z, 1.55, 0xf43f5e);
+
+  let p1Avatar = new THREE.Group(), p2Avatar = new THREE.Group();
+  scene.add(p1Avatar, p2Avatar);
+
+  // 1. MAGIKARP
+  function buildMagikarp3D(mainColor) {
+    const group = new THREE.Group();
+    const redOrange = new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.22, metalness: 0.08 });
+    const crownYellow = new THREE.MeshStandardMaterial({ color: 0xf4c462, roughness: 0.3, side: THREE.DoubleSide });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, side: THREE.DoubleSide });
+    const pinkLip = new THREE.MeshStandardMaterial({ color: 0xe8a2b2, roughness: 0.28 });
+    const darkMouth = new THREE.MeshBasicMaterial({ color: 0x2b0a12 });
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.88, 28, 22), redOrange);
+    body.scale.set(0.76, 0.92, 1.18); body.position.set(0, 1.25, 0); group.add(body);
+
+    const lips = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.09, 14, 24), pinkLip);
+    lips.scale.set(0.85, 1.2, 1); lips.position.set(0, 1.2, 1.02); group.add(lips);
+    const mouthHole = new THREE.Mesh(new THREE.CircleGeometry(0.24, 18), darkMouth);
+    mouthHole.scale.set(0.82, 1.15, 1); mouthHole.position.set(0, 1.2, 1.0); group.add(mouthHole);
+
+    [-0.5, 0.5].forEach(side => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 16), whiteMat);
+      eye.scale.set(0.55, 1.0, 1.0); eye.position.set(side * 1.04, 1.48, 0.5); group.add(eye);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+      pupil.position.set(side * 1.26, 1.48, 0.56); group.add(pupil);
+    });
+
+    [-1, 1].forEach(side => {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.34, 1.08, 0.88),
+        new THREE.Vector3(side * 0.52, 0.72, 0.96),
+        new THREE.Vector3(side * 0.44, 0.36, 0.78),
+        new THREE.Vector3(side * 0.54, 0.14, 0.5)
+      ]);
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.045, 8, false), crownYellow));
+    });
+
+    const crownShape = new THREE.Shape();
+    crownShape.moveTo(-0.45, 0); crownShape.lineTo(-0.58, 0.65); crownShape.lineTo(-0.2, 0.42);
+    crownShape.lineTo(0.0, 1.02); crownShape.lineTo(0.22, 0.42); crownShape.lineTo(0.58, 0.65); crownShape.lineTo(0.45, 0); crownShape.closePath();
+    const dorsalFin = new THREE.Mesh(new THREE.ExtrudeGeometry(crownShape, { depth: 0.09, bevelEnabled: false }), crownYellow);
+    dorsalFin.rotation.y = Math.PI / 2; dorsalFin.position.set(-0.045, 1.92, -0.05); group.add(dorsalFin);
+
+    const bellyFin = dorsalFin.clone();
+    bellyFin.scale.set(0.75, -0.58, 0.8); bellyFin.position.set(-0.035, 0.58, -0.05); group.add(bellyFin);
+
+    const tailShape = new THREE.Shape();
+    tailShape.moveTo(0, 0); tailShape.quadraticCurveTo(-0.45, 0.68, -0.95, 0.82);
+    tailShape.quadraticCurveTo(-0.65, 0.25, -0.62, 0.0); tailShape.quadraticCurveTo(-0.65, -0.25, -0.92, -0.78);
+    tailShape.quadraticCurveTo(-0.42, -0.62, 0, -0.15); tailShape.closePath();
+    const tailFin = new THREE.Mesh(new THREE.ExtrudeGeometry(tailShape, { depth: 0.08, bevelEnabled: false }), whiteMat);
+    tailFin.rotation.y = Math.PI / 2; tailFin.position.set(-0.04, 1.25, -0.92); group.add(tailFin);
+
+    return group;
+  }
+
+  // 2. TATSUGIRI (CURLY FORM)
+  function buildTatsugiri3D(mainColor) {
+    const group = new THREE.Group();
+    const orangeMat = new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.22, metalness: 0.06 });
+    const darkStripeMat = new THREE.MeshStandardMaterial({ color: 0xcf4a1f, roughness: 0.26 });
+    const riceWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f6, roughness: 0.55 });
+    const eyeBlack = new THREE.MeshBasicMaterial({ color: 0x111827 });
+    const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    [[0,0.36,0,0.56,0.34,0.74],[0.32,0.32,0.28,0.36,0.28,0.36],[-0.32,0.32,0.25,0.36,0.28,0.36],
+     [0.3,0.3,-0.32,0.35,0.28,0.38],[-0.3,0.3,-0.3,0.36,0.28,0.36],[0,0.34,0.55,0.38,0.26,0.32]].forEach(([x,y,z,sx,sy,sz]) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), riceWhiteMat);
+      puff.scale.set(sx,sy,sz); puff.position.set(x,y,z); group.add(puff);
+    });
+
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0,0.88,0.96), new THREE.Vector3(0,0.78,0.32), new THREE.Vector3(0,0.88,-0.45),
+      new THREE.Vector3(0,1.38,-0.82), new THREE.Vector3(0,1.98,-0.52)
+    ]);
+    curve.getPoints(24).forEach((pt, i) => {
+      const t = i / 23;
+      const r = t < 0.3 ? 0.42 + t*0.1 : Math.max(0.14, 0.45*(1 - t*0.68));
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), (i%5===1||i%5===2)?darkStripeMat:orangeMat);
+      seg.scale.set(1.12, 0.82, 1.0); seg.position.copy(pt); group.add(seg);
+    });
+
+    [-0.22, 0.22].forEach(s => {
+      const ew = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), eyeWhite);
+      ew.scale.set(0.65, 1.15, 0.95); ew.position.set(s*1.15, 1.05, 0.95); group.add(ew);
+      const eb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), eyeBlack);
+      eb.scale.set(0.65, 1.15, 0.85); eb.position.set(s*1.24, 1.07, 1.01); group.add(eb);
+    });
+
+    [-1, 1].forEach(s => {
+      const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), orangeMat);
+      lobe.scale.set(0.45, 1.15, 0.72); lobe.position.set(s*0.12, 2.22, -0.42 + s*0.08);
+      lobe.rotation.z = s*-0.48; lobe.rotation.x = 0.35; group.add(lobe);
+    });
+
+    return group;
+  }
+
+  // 3. SHELLDER
+  function buildShellder3D() {
+    const group = new THREE.Group();
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0x8a78b5, roughness: 0.32, metalness: 0.08 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e1b24, roughness: 0.45 });
+    const tongueMat = new THREE.MeshStandardMaterial({ color: 0xec9bb3, roughness: 0.25 });
+    const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    const topShell = new THREE.Mesh(new THREE.SphereGeometry(1.0, 24, 16, 0, Math.PI*2, 0, Math.PI/1.9), shellMat);
+    topShell.scale.set(1.1, 0.85, 1.15); topShell.position.set(0, 1.18, 0); group.add(topShell);
+
+    const botShell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 16, 0, Math.PI*2, Math.PI/2, Math.PI/2), shellMat);
+    botShell.scale.set(1.08, 0.72, 1.1); botShell.position.set(0, 1.05, 0); group.add(botShell);
+
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 16), darkMat);
+    face.scale.set(1.05, 0.85, 0.9); face.position.set(0, 1.12, 0.15); group.add(face);
+
+    [-0.36, 0.36].forEach(x => {
+      const ew = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 14), eyeWhite);
+      ew.scale.set(0.85, 1.05, 0.6); ew.position.set(x, 1.15, 0.78); group.add(ew);
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+      p.position.set(x, 1.15, 0.92); group.add(p);
+    });
+
+    const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.95), tongueMat);
+    tongue.position.set(0, 0.78, 0.98); tongue.rotation.x = 0.25; group.add(tongue);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), tongueMat);
+    tip.scale.set(1, 0.28, 1); tip.position.set(0, 0.68, 1.42); group.add(tip);
+
+    [[-0.78, 1.68, 0.55, 0.4], [0.78, 1.68, 0.55, -0.4], [-0.85, 0.95, -0.55, 0.9], [0.85, 0.95, -0.55, -0.9]].forEach(([x,y,z,rz]) => {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.58, 10), shellMat);
+      spike.position.set(x,y,z); spike.rotation.z = rz; group.add(spike);
+    });
+
+    return group;
+  }
+
+  // 4. MANTINE
+  function buildMantine3D() {
+    const group = new THREE.Group();
+    const navyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a78, roughness: 0.24, metalness: 0.08 });
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0xcbd5f0, roughness: 0.3 });
+    const remoraMat = new THREE.MeshStandardMaterial({ color: 0x8ea4b8, roughness: 0.3 });
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.95, 22, 16), lightMat);
+    body.scale.set(1.25, 0.48, 1.1); body.position.set(0, 1.38, 0); group.add(body);
+
+    const back = new THREE.Mesh(new THREE.SphereGeometry(0.94, 22, 16, 0, Math.PI*2, 0, Math.PI/2), navyMat);
+    back.scale.set(1.24, 0.5, 1.08); back.position.set(0, 1.44, 0); group.add(back);
+
+    [-1, 1].forEach(s => {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.85, 4), navyMat);
+      wing.scale.set(0.32, 1, 0.95); wing.position.set(s*1.55, 1.42, -0.1);
+      wing.rotation.z = s*-1.35; wing.rotation.y = s*0.25; group.add(wing);
+    });
+
+    [-0.42, 0.42].forEach(x => {
+      const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.72, 10), navyMat);
+      horn.position.set(x, 1.85, 0.75); horn.rotation.x = 0.5; group.add(horn);
+    });
+
+    [-0.5, 0.5].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+      eye.position.set(x, 1.48, 0.95); group.add(eye);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      shine.position.set(x, 1.5, 1.05); group.add(shine);
+    });
+
+    const tCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.25, -0.95), new THREE.Vector3(0, 1.05, -1.65), new THREE.Vector3(0, 1.48, -2.05)
+    ]);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(tCurve, 14, 0.14, 8, false), lightMat));
+
+    const remora = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 8), remoraMat);
+    remora.rotation.x = Math.PI/2; remora.position.set(-1.1, 1.08, 0.15); group.add(remora);
+
+    return group;
+  }
+
+  // 5. GOLDEEN
+  function buildGoldeen3D() {
+    const group = new THREE.Group();
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, side: THREE.DoubleSide });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea6835, roughness: 0.25, side: THREE.DoubleSide });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0xf4ecd8, roughness: 0.24 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0xf2a7ba, roughness: 0.28 });
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.82, 24, 18), whiteMat);
+    body.scale.set(0.88, 0.88, 1.15); body.position.set(0, 1.28, 0); group.add(body);
+
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.8, 22, 14, 0, Math.PI*2, 0, Math.PI/2.5), orangeMat);
+    cap.scale.set(0.88, 0.9, 1.14); cap.position.set(0, 1.32, 0); group.add(cap);
+
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.72, 14), hornMat);
+    horn.position.set(0, 2.08, 0.42); horn.rotation.x = 0.25; group.add(horn);
+
+    const lips = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 10, 18), lipMat);
+    lips.position.set(0, 1.18, 0.95); group.add(lips);
+
+    [-0.55, 0.55].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      eye.position.set(x, 1.38, 0.62); group.add(eye);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), new THREE.MeshBasicMaterial({ color: 0x0f766e }));
+      pupil.position.set(x*1.08, 1.38, 0.72); group.add(pupil);
+    });
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.45, 6), whiteMat);
+    tail.scale.set(0.18, 1, 1.1); tail.rotation.x = -Math.PI/2; tail.position.set(0, 1.38, -1.45); group.add(tail);
+    const tailSpot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.62), orangeMat);
+    tailSpot.position.set(0, 1.35, -1.18); group.add(tailSpot);
+
+    [-1, 1].forEach(s => {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.05, 4), whiteMat);
+      fin.scale.set(0.15, 1, 0.95); fin.position.set(s*0.95, 1.12, 0.15); fin.rotation.z = s*-1.1; group.add(fin);
+    });
+
+    return group;
+  }
+
+  // 6. SQUIRTLE
+  function buildSquirtle3D() {
+    const group = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x6cb8c9, roughness: 0.28, metalness: 0.05 });
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0xc26c38, roughness: 0.34 });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xf7e38c, roughness: 0.38 });
+    const darkEye = new THREE.MeshBasicMaterial({ color: 0x111827 });
+
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 16), bellyMat);
+    belly.scale.set(0.88, 1.05, 0.75); belly.position.set(0, 1.02, 0.12); group.add(belly);
+
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.78, 20, 16), shellMat);
+    shell.scale.set(0.92, 1.08, 0.78); shell.position.set(0, 1.05, -0.22); group.add(shell);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.65, 20, 16), skinMat);
+    head.position.set(0, 1.92, 0.1); group.add(head);
+
+    [-0.25, 0.25].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), darkEye);
+      eye.scale.set(0.85, 1.25, 0.5); eye.position.set(x, 1.95, 0.68); group.add(eye);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      shine.position.set(x, 2.02, 0.74); group.add(shine);
+    });
+
+    [[-0.78, 1.25, 0.18, 0.6], [0.78, 1.25, 0.18, -0.6]].forEach(([x,y,z,rz]) => {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.65, 10), skinMat);
+      arm.position.set(x,y,z); arm.rotation.z = rz; group.add(arm);
+    });
+    [[-0.38, 0.35, 0.1], [0.38, 0.35, 0.1]].forEach(([x,y,z]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.62, 10), skinMat);
+      leg.position.set(x,y,z); group.add(leg);
+    });
+
+    const tail = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.16, 10, 18), skinMat);
+    tail.position.set(0, 0.78, -0.82); tail.rotation.y = Math.PI/2; group.add(tail);
+
+    return group;
+  }
+
+  function build3DCharacter(species, gear, mainColor) {
+    let group;
+    if (species === "magikarp") group = buildMagikarp3D(mainColor);
+    else if (species === "tatsugiri") group = buildTatsugiri3D(mainColor);
+    else if (species === "shellder") group = buildShellder3D();
+    else if (species === "mantine") group = buildMantine3D();
+    else if (species === "goldeen") group = buildGoldeen3D();
+    else group = buildSquirtle3D();
+
+    const topY = species === "magikarp" ? 2.75 : (species === "squirtle" ? 2.72 : 2.5);
+    const topZ = species === "tatsugiri" ? -0.35 : 0;
+    const themeColor = {
+      magikarp: 0xf4c462, tatsugiri: 0xf97316, shellder: 0xc4b5fd,
+      mantine: 0x38bdf8, goldeen: 0xf4ecd8, squirtle: 0x6cb8c9
+    }[species];
+    const trimMat = new THREE.MeshStandardMaterial({ color: themeColor, metalness: 0.35, roughness: 0.28 });
+    const gemMat = new THREE.MeshBasicMaterial({ color: species === "tatsugiri" ? 0xf97316 : species === "squirtle" ? 0x38bdf8 : 0xfacc15 });
+
+    if (gear === "siren") {
+      // A compact beacon styled like a species crest instead of a plain cylinder.
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.16, 12), trimMat);
+      base.position.set(0, topY, topZ);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      beacon.scale.y = 0.72;
+      beacon.position.set(0, topY + 0.15, topZ);
+      group.add(base, beacon);
+      if (species === "magikarp" || species === "goldeen") {
+        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 8), trimMat);
+        crest.position.set(0, topY + 0.38, topZ);
+        group.add(crest);
+      } else if (species === "shellder") {
+        [-1, 1].forEach(side => {
+          const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), gemMat);
+          pearl.position.set(side * 0.23, topY + 0.06, topZ);
+          group.add(pearl);
+        });
+      }
+    } else if (gear === "shield") {
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.065, 12, 32), trimMat);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.set(0, topY + 0.1, topZ);
+      group.add(halo);
+      const crest = new THREE.Mesh(
+        species === "shellder" ? new THREE.SphereGeometry(0.2, 12, 10) : new THREE.OctahedronGeometry(0.19),
+        gemMat
+      );
+      crest.position.set(0, topY + 0.1, topZ + 0.4);
+      group.add(crest);
+      if (species === "mantine") {
+        [-1, 1].forEach(side => {
+          const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+          pearl.position.set(side * 0.46, topY + 0.1, topZ);
+          group.add(pearl);
+        });
+      }
+    } else if (gear === "crown") {
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.34, 0.29, 0.22, species === "shellder" ? 10 : 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.22 })
+      );
+      crown.position.set(0, topY, topZ);
+      group.add(crown);
+      const pointCount = species === "shellder" ? 6 : 5;
+      for (let i = 0; i < pointCount; i++) {
+        const angle = (i / pointCount) * Math.PI * 2;
+        const point = new THREE.Mesh(new THREE.ConeGeometry(0.09, species === "goldeen" ? 0.36 : 0.27, 7), trimMat);
+        point.position.set(Math.cos(angle) * 0.27, topY + 0.21, topZ + Math.sin(angle) * 0.27);
+        group.add(point);
+      }
+      const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), gemMat);
+      jewel.position.set(0, topY + 0.19, topZ + 0.3);
+      group.add(jewel);
+    }
+    return group;
+  }
+
+  function syncSignatureMove(player) {
+    const species = document.getElementById(`p${player}Model`).value;
+    const move = SIGNATURE_MOVES[species];
+    const select = document.getElementById(`p${player}Move`);
+    select.innerHTML = `<option value="${move.name}">${move.label}</option>`;
+  }
+
+  function rebuild3DAvatars() {
+    syncSignatureMove(1);
+    syncSignatureMove(2);
+    scene.remove(p1Avatar, p2Avatar);
+    p1Avatar = build3DCharacter(document.getElementById("p1Model").value, document.getElementById("p1Gear").value, p1Color);
+    p1Avatar.position.copy(P1_POS); p1Avatar.lookAt(P2_POS.x, P1_POS.y, P2_POS.z);
+
+    p2Avatar = build3DCharacter(document.getElementById("p2Model").value, document.getElementById("p2Gear").value, p2Color);
+    p2Avatar.position.copy(P2_POS); p2Avatar.lookAt(P1_POS.x, P2_POS.y, P1_POS.z);
+
+    [p1Avatar, p2Avatar].forEach(avatar => {
+      avatar.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+    });
+
+    scene.add(p1Avatar, p2Avatar);
+  }
+
+  function set3DColor(player, hex) {
+    if (player === 1) { p1Color = hex; p1DiscGlow.material.color.setHex(hex); }
+    else { p2Color = hex; p2DiscGlow.material.color.setHex(hex); }
+    rebuild3DAvatars();
+  }
+  rebuild3DAvatars();
+
+  // --- CINEMATIC POKEMON ATTACK CUTAWAY ---
+  let cutawayState = "IDLE", cutawayTimer = 0, currentAttacker = 1;
+  let attackBeam = null, attackRing = null;
+  let targetCamPos = DEFAULT_CAM_POS.clone(), targetCamLook = DEFAULT_CAM_LOOK.clone();
+  let defenderBlinkTimer = 0, onAttackComplete = null, activeTypeInt = null;
+  let gameFinished = false, victoryWinner = 0;
+  let p1VictoryRotation = 0, p2VictoryRotation = 0;
+  const orbitTarget = DEFAULT_CAM_LOOK.clone();
+  const initialOffset = DEFAULT_CAM_POS.clone().sub(orbitTarget);
+  let orbitDistance = initialOffset.length();
+  let orbitYaw = Math.atan2(initialOffset.x, initialOffset.z);
+  let orbitPitch = Math.asin(initialOffset.y / orbitDistance);
+  let dragPointerId = null, lastPointerX = 0, lastPointerY = 0;
+
+  function applyOrbitView() {
+    const horizontal = orbitDistance * Math.cos(orbitPitch);
+    targetCamPos.set(
+      orbitTarget.x + horizontal * Math.sin(orbitYaw),
+      orbitTarget.y + orbitDistance * Math.sin(orbitPitch),
+      orbitTarget.z + horizontal * Math.cos(orbitYaw)
+    );
+    targetCamLook.copy(orbitTarget);
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (cutawayState !== "IDLE" || event.button !== 0) return;
+    dragPointerId = event.pointerId;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== dragPointerId || cutawayState !== "IDLE") return;
+    orbitYaw -= (event.clientX - lastPointerX) * 0.008;
+    orbitPitch = THREE.MathUtils.clamp(orbitPitch + (event.clientY - lastPointerY) * 0.006, -0.05, 1.05);
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    applyOrbitView();
+  });
+  function stopCameraDrag(event) {
+    if (event.pointerId === dragPointerId) dragPointerId = null;
+  }
+  canvas.addEventListener("pointerup", stopCameraDrag);
+  canvas.addEventListener("pointercancel", stopCameraDrag);
+  canvas.addEventListener("wheel", (event) => {
+    if (cutawayState !== "IDLE") return;
+    event.preventDefault();
+    orbitDistance = THREE.MathUtils.clamp(orbitDistance + event.deltaY * 0.01, 4.5, 13);
+    applyOrbitView();
+  }, { passive: false });
+  document.getElementById("cameraReset").addEventListener("click", () => {
+    orbitDistance = initialOffset.length();
+    orbitYaw = Math.atan2(initialOffset.x, initialOffset.z);
+    orbitPitch = Math.asin(initialOffset.y / orbitDistance);
+    applyOrbitView();
+  });
+
+  function positionPokemonHud() {
+    const hud = document.getElementById("pkmnHud");
+    if (hud.style.display === "none") return;
+
+    camera.updateMatrixWorld();
+    const viewport = document.getElementById("viewportWrap");
+    const controls = document.querySelector(".arena-controls");
+    const controlsRect = controls ? controls.getBoundingClientRect() : null;
+    const viewportRect = viewport.getBoundingClientRect();
+    const controlsBottom = controlsRect ? (controlsRect.bottom - viewportRect.top) : 0;
+    const dialogue = document.getElementById("pkmnTextbox");
+    const dialogueHeight = dialogue.style.display === "flex" ? dialogue.offsetHeight + 12 : 8;
+    const entries = [
+      { plate: document.querySelector(".plate-top-left"), avatar: p2Avatar },
+      { plate: document.querySelector(".plate-bottom-right"), avatar: p1Avatar }
+    ];
+
+    entries.forEach(({ plate, avatar }) => {
+      const anchor = avatar.position.clone().add(new THREE.Vector3(0, 3.05, 0));
+      anchor.project(camera);
+      const halfWidth = plate.offsetWidth / 2;
+      const x = THREE.MathUtils.clamp((anchor.x + 1) * viewport.clientWidth / 2, halfWidth + 8, viewport.clientWidth - halfWidth - 8);
+      // Reserve a clear top safe zone below the Reset view / Music buttons so HP plates never overlap
+      const yMin = controlsBottom + plate.offsetHeight + 16;
+      const yMax = Math.max(yMin, viewport.clientHeight - dialogueHeight);
+      const y = THREE.MathUtils.clamp((1 - anchor.y) * viewport.clientHeight / 2, yMin, yMax);
+      plate.style.left = `${x}px`;
+      plate.style.top = `${y}px`;
+      plate.style.visibility = anchor.z < -1 || anchor.z > 1 ? "hidden" : "visible";
+    });
+  }
+
+  let musicContext = null, musicMaster = null, musicTimer = null, musicEnabled = false;
+  let musicStep = 0;
+  let musicMode = "battle";
+  let damageCuePlayed = false;
+  const battleMelody = [659.25, 0, 783.99, 0, 987.77, 783.99, 659.25, 0, 587.33, 0, 698.46, 0, 880, 698.46, 587.33, 0];
+  const battleBass = [110, 110, 164.81, 110, 98, 98, 146.83, 98, 82.41, 82.41, 123.47, 82.41, 98, 98, 146.83, 98];
+  const victoryMelody = [783.99, 987.77, 1174.66, 1567.98, 1396.91, 1174.66, 987.77, 0, 880, 1174.66, 1396.91, 1760, 1567.98, 1396.91, 1174.66, 0];
+  const victoryBass = [196, 196, 246.94, 246.94, 146.83, 146.83, 196, 196, 220, 220, 293.66, 293.66, 196, 196, 246.94, 246.94];
+
+  function playMusicNote(frequency, startTime, duration, wave, volume) {
+    if (!musicContext || !musicMaster || !frequency) return;
+    const oscillator = musicContext.createOscillator();
+    const envelope = musicContext.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(frequency, startTime);
+    envelope.gain.setValueAtTime(0.0001, startTime);
+    envelope.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    oscillator.connect(envelope);
+    envelope.connect(musicMaster);
+    oscillator.start(startTime);
+    oscillator.stop(startTime + duration + 0.03);
+  }
+
+  function playBattleStep() {
+    if (!musicEnabled || !musicContext) return;
+    const step = musicStep % battleMelody.length;
+    const now = musicContext.currentTime;
+    playMusicNote(battleBass[step], now, 0.19, "triangle", 0.16);
+    if (battleMelody[step]) playMusicNote(battleMelody[step], now, 0.16, "square", 0.075);
+    if (step % 4 === 0) playMusicNote(55, now, 0.12, "sine", 0.2);
+    musicStep++;
+  }
+
+  function playVictoryStep() {
+    if (!musicEnabled || !musicContext) return;
+    const step = musicStep % victoryMelody.length;
+    const now = musicContext.currentTime;
+    playMusicNote(victoryBass[step], now, 0.2, "triangle", 0.14);
+    if (victoryMelody[step]) playMusicNote(victoryMelody[step], now, 0.19, "square", 0.075);
+    if (step % 4 === 0) playMusicNote(victoryMelody[step] / 2, now, 0.16, "sine", 0.12);
+    musicStep++;
+  }
+
+  function playMusicStep() {
+    if (musicMode === "victory") playVictoryStep();
+    else playBattleStep();
+  }
+
+  function playAttackCue() {
+    if (!musicEnabled || !musicContext) return;
+    const now = musicContext.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
+      playMusicNote(frequency, now + index * 0.09, 0.16, "square", 0.12);
+    });
+  }
+
+  function playIncomingDamageCue() {
+    if (!musicEnabled || !musicContext) return;
+    const now = musicContext.currentTime;
+    [880, 659.25, 440].forEach((frequency, index) => {
+      playMusicNote(frequency, now + index * 0.11, 0.16, "sawtooth", 0.18);
+    });
+    playMusicNote(73.42, now, 0.3, "triangle", 0.2);
+  }
+
+  function setMusicEnabled(enabled) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const musicButton = document.getElementById("musicToggle");
+    if (!AudioContextClass) {
+      musicButton.textContent = "♫ Audio unavailable";
+      return;
+    }
+
+    if (!musicContext) {
+      musicContext = new AudioContextClass();
+      musicMaster = musicContext.createGain();
+      musicMaster.gain.value = 0.7;
+      musicMaster.connect(musicContext.destination);
+    }
+
+    musicEnabled = enabled;
+    if (enabled) {
+      musicContext.resume().then(() => {
+        if (musicEnabled) playMusicStep();
+      }).catch(() => {});
+      if (!musicTimer) musicTimer = setInterval(playMusicStep, 220);
+    }
+    musicButton.textContent = enabled ? "♫ Music: On" : "♫ Music: Off";
+    musicButton.setAttribute("aria-pressed", String(enabled));
+  }
+
+  document.getElementById("musicToggle").addEventListener("click", () => setMusicEnabled(!musicEnabled));
+
+  function createMoveEffect(moveName, color, startPos, endPos) {
+    const effect = new THREE.Group();
+    const direction = endPos.clone().sub(startPos).normalize();
+    effect.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+
+    const water = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const waterLight = new THREE.MeshBasicMaterial({ color: 0xcffafe });
+    const orange = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+
+    if (moveName === "SPLASH") {
+      const center = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), waterLight);
+      effect.add(center);
+      [[-0.28, 0.25, 0, 0.13], [0.3, 0.16, 0.08, 0.11], [-0.12, -0.28, 0.1, 0.12], [0.18, -0.14, -0.18, 0.1]].forEach(([x, y, z, size]) => {
+        const drop = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), water);
+        drop.position.set(x, y, z);
+        effect.add(drop);
+      });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 24), water);
+      effect.add(ring);
+    } else if (moveName === "ORDER UP") {
+      const rice = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), waterLight);
+      rice.scale.set(0.78, 1.25, 0.78);
+      effect.add(rice);
+      const topping = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), orange);
+      topping.scale.set(0.8, 0.55, 0.8);
+      topping.position.y = 0.25;
+      effect.add(topping);
+      const swirl = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      swirl.rotation.x = Math.PI / 2;
+      effect.add(swirl);
+    } else if (moveName === "CLAMP") {
+      const shellMat = new THREE.MeshBasicMaterial({ color: 0x8a78b5 });
+      const topShell = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), shellMat);
+      topShell.scale.set(1, 0.48, 0.85);
+      topShell.position.set(0, 0.23, 0);
+      const bottomShell = topShell.clone();
+      bottomShell.position.y = -0.23;
+      effect.add(topShell, bottomShell);
+      effect.userData.clampShells = [topShell, bottomShell];
+    } else if (moveName === "BUBBLE BEAM") {
+      [[0, 0, 0, 0.22], [-0.25, 0.32, 0, 0.14], [0.22, -0.3, 0.06, 0.16], [0.1, 0.4, -0.08, 0.1]].forEach(([x, y, z, size]) => {
+        const bubble = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 10), water);
+        bubble.position.set(x, y, z);
+        effect.add(bubble);
+      });
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), waterLight);
+      shine.position.set(-0.06, 0.08, 0.17);
+      effect.add(shine);
+    } else if (moveName === "HORN ATTACK") {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 12), new THREE.MeshBasicMaterial({ color: 0xf4ecd8 }));
+      effect.add(horn);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.62, 10), orange);
+      tip.position.y = 0.72;
+      effect.add(tip);
+      const glint = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 8, 20), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      effect.add(glint);
+    } else {
+      const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, 1.8, 14), water);
+      effect.add(stream);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.1, 1.86, 12), waterLight);
+      effect.add(core);
+      const spray = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), water);
+      spray.position.y = 0.82;
+      effect.add(spray);
+    }
+
+    effect.position.copy(startPos);
+    return effect;
+  }
+
+  function animateMoveEffect(effect, moveName, progress) {
+    if (moveName === "CLAMP" && effect.userData.clampShells) {
+      const gap = 0.23 * (1 - progress);
+      effect.userData.clampShells[0].position.y = gap;
+      effect.userData.clampShells[1].position.y = -gap;
+    } else if (moveName === "ORDER UP" || moveName === "HORN ATTACK") {
+      effect.rotation.y += 0.09;
+    } else if (moveName === "BUBBLE BEAM" || moveName === "SPLASH") {
+      effect.rotation.y += 0.06;
+      effect.scale.setScalar(0.9 + Math.sin(progress * Math.PI) * 0.22);
+    } else if (moveName === "WATER GUN") {
+      effect.scale.setScalar(0.9 + Math.sin(progress * Math.PI * 2) * 0.08);
+    }
+  }
+
+  function triggerPokemonCutaway(attacker, moveName, lawRef, callback) {
+    currentAttacker = attacker; onAttackComplete = callback;
+    // Let the camera settle and the attacker charge before the move launches.
+    cutawayState = "CAMERA_FOCUS"; cutawayTimer = 0;
+    damageCuePlayed = false;
+    playAttackCue();
+
+    const attackerName = attacker === 1
+      ? (document.getElementById("p1Name").value.trim() || "PLAYER 1")
+      : (document.getElementById("p2Name").value.trim() || "PLAYER 2");
+
+    const textbox = document.getElementById("pkmnTextbox");
+    const dialogEl = document.getElementById("pkmnDialogText");
+    document.getElementById("pkmnLawBadge").textContent = lawRef;
+    textbox.style.display = "flex";
+
+    if (activeTypeInt) clearInterval(activeTypeInt);
+    const fullMsg = `${attackerName.toUpperCase()} used ${moveName}!\nIt's super effective!`;
+    dialogEl.textContent = fullMsg;
+    if (attacker === 1) {
+      // Side-angle view so P1 doesn't block the beam or impact
+      targetCamPos.set(3.2, 2.8, 4.6);
+      targetCamLook.set(0.1, 1.2, -0.1);
+    } else {
+      // Opposite side-angle view for P2's attack
+      targetCamPos.set(-3.2, 2.8, -4.6);
+      targetCamLook.set(0.1, 1.2, -0.1);
+    }
+
+    const startPos = (attacker === 1 ? P1_POS : P2_POS).clone().add(new THREE.Vector3(0, 1.2, 0));
+    const beamColor = attacker === 1 ? p1Color : p2Color;
+
+    attackBeam = createMoveEffect(moveName, beamColor, startPos, (attacker === 1 ? P2_POS : P1_POS).clone().add(new THREE.Vector3(0, 1.2, 0)));
+    scene.add(attackBeam);
+    attackRing = null;
+  }
+
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta(), t = clock.getElapsedTime();
+
+    // Slowly drift underwater bubbles upward
+    const bPos = bubbles.geometry.attributes.position.array;
+    for (let i = 1; i < bPos.length; i += 3) {
+      bPos[i] += dt * 0.48;
+      if (bPos[i] > 12) bPos[i] = 0;
+    }
+    bubbles.geometry.attributes.position.needsUpdate = true;
+
+    backgroundFish.forEach(({ fish, speed, direction, baseY, phase }) => {
+      fish.position.x += speed * direction * dt;
+      if (direction > 0 && fish.position.x > 6.5) fish.position.x = -6.5;
+      if (direction < 0 && fish.position.x < -6.5) fish.position.x = 6.5;
+      fish.position.y = baseY + Math.sin(t * 1.8 + phase) * 0.12;
+      fish.rotation.y = Math.sin(t * 1.2 + phase) * 0.08;
+    });
+
+    if (gameFinished) {
+      const winner = victoryWinner === 1 ? p1Avatar : p2Avatar;
+      const loser = victoryWinner === 1 ? p2Avatar : p1Avatar;
+      const winnerBaseY = victoryWinner === 1 ? P1_POS.y : P2_POS.y;
+      const loserBaseY = victoryWinner === 1 ? P2_POS.y : P1_POS.y;
+      const winnerBaseRotation = victoryWinner === 1 ? p1VictoryRotation : p2VictoryRotation;
+      const loserBaseRotation = victoryWinner === 1 ? p2VictoryRotation : p1VictoryRotation;
+
+      // Keep the winner centered over the platform and clearly above its surface.
+      winner.visible = true;
+      const winnerBasePos = victoryWinner === 1 ? P1_POS : P2_POS;
+      winner.position.x = winnerBasePos.x;
+      winner.position.z = winnerBasePos.z;
+      winner.position.y = winnerBaseY + 0.18 + Math.abs(Math.sin(t * 5.2)) * 0.35;
+      winner.rotation.x = 0;
+      winner.rotation.y = winnerBaseRotation + Math.sin(t * 2.8) * 0.18;
+      winner.rotation.z = Math.sin(t * 4) * 0.06;
+
+      // Loser: smoothly tip/fall over onto its side resting cleanly ON TOP of the battle disc
+      loser.visible = true;
+      const targetFallZ = victoryWinner === 1 ? -Math.PI / 2 : Math.PI / 2;
+      loser.rotation.z = THREE.MathUtils.lerp(loser.rotation.z, targetFallZ, Math.min(1, dt * 4.5));
+      loser.rotation.y = THREE.MathUtils.lerp(loser.rotation.y, loserBaseRotation, Math.min(1, dt * 4));
+      loser.position.y = THREE.MathUtils.lerp(loser.position.y, loserBaseY + 0.65, Math.min(1, dt * 4.5));
+    } else {
+      p1Avatar.position.y = P1_POS.y + Math.abs(Math.sin(t * 3.8)) * 0.14;
+      p2Avatar.position.y = P2_POS.y + Math.abs(Math.sin(t * 3.2 + 1.4)) * 0.1;
+    }
+
+    camera.position.lerp(targetCamPos, 0.12);
+    camera.lookAt(targetCamLook);
+    positionPokemonHud();
+
+    if (cutawayState !== "IDLE") {
+      cutawayTimer += dt;
+      const startPos = (currentAttacker === 1 ? P1_POS : P2_POS).clone().add(new THREE.Vector3(0, 1.2, 0));
+      const endPos = (currentAttacker === 1 ? P2_POS : P1_POS).clone().add(new THREE.Vector3(0, 1.2, 0));
+      const attackerMesh = currentAttacker === 1 ? p1Avatar : p2Avatar;
+
+      if (cutawayState === "CAMERA_FOCUS") {
+        // Hold the move at the attacker while the side-angle camera finishes moving into place.
+        if (attackBeam) {
+          const charge = 1 + Math.sin(cutawayTimer * 10) * 0.08;
+          attackBeam.scale.setScalar(charge);
+          attackBeam.rotation.y += dt * 0.8;
+        }
+        if (cutawayTimer > 0.75) {
+          if (attackBeam) attackBeam.scale.setScalar(1);
+          cutawayState = "BEAM_FLY";
+          cutawayTimer = 0;
+        }
+      } else if (cutawayState === "ZOOM_ATTACKER") {
+        attackerMesh.position.lerp(endPos, 0.06);
+        if (cutawayTimer > 0.35) {
+          attackerMesh.position.copy(currentAttacker === 1 ? P1_POS : P2_POS);
+          cutawayState = "BEAM_FLY"; cutawayTimer = 0;
+        }
+      } else if (cutawayState === "BEAM_FLY") {
+        const progress = Math.min(1, cutawayTimer / 1.8);
+        if (progress >= 0.82 && !damageCuePlayed) {
+          damageCuePlayed = true;
+          playIncomingDamageCue();
+        }
+        if (attackBeam) {
+          attackBeam.position.lerpVectors(startPos, endPos, progress);
+          const moveName = document.getElementById(currentAttacker === 1 ? "p1Move" : "p2Move").value;
+          animateMoveEffect(attackBeam, moveName, progress);
+        }
+
+        if (progress >= 1) {
+          if (attackBeam) { scene.remove(attackBeam); attackBeam = null; }
+          if (attackRing) { scene.remove(attackRing); attackRing = null; }
+          const flash = document.getElementById("hitFlash");
+          flash.style.opacity = "0.85"; setTimeout(() => { flash.style.opacity = "0"; }, 90);
+          defenderBlinkTimer = 0.65; cutawayState = "IMPACT_SHAKE"; cutawayTimer = 0;
+          if (onAttackComplete) { onAttackComplete(); onAttackComplete = null; }
+        }
+      } else if (cutawayState === "IMPACT_SHAKE") {
+        if (cutawayTimer < 0.45) {
+          camera.position.x += (Math.random() - 0.5) * 0.45;
+          camera.position.y += (Math.random() - 0.5) * 0.45;
+        }
+        if (cutawayTimer > 8) {
+          cutawayState = "IDLE"; applyOrbitView();
+          document.getElementById("pkmnTextbox").style.display = "none";
+        }
+      }
+    }
+
+    if (defenderBlinkTimer > 0) {
+      defenderBlinkTimer -= dt;
+      const defMesh = currentAttacker === 1 ? p2Avatar : p1Avatar;
+      defMesh.visible = Math.floor(defenderBlinkTimer * 24) % 2 === 0;
+      if (defenderBlinkTimer <= 0) defMesh.visible = true;
+    }
+
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  // --- GAME STATE ---
+  let battleStarted = false, p1Hp = 10, p2Hp = 10, currentRound = 0, roundLocked = false;
+  let p1Stunned = false, p2Stunned = false, p1Choices = [], p2Choices = [];
+
+  function enterBattle() {
+    if (battleStarted) return;
+    battleStarted = true;
+    document.body.classList.add("battle-active");
+    document.getElementById("customPanel").style.display = "none";
+    document.getElementById("pkmnHud").style.display = "block";
+    document.getElementById("battlePanel").style.display = "flex";
+    setMusicEnabled(true);
+    document.getElementById("hudP1Name").textContent = (document.getElementById("p1Name").value.trim() || "MAGIKARP").toUpperCase();
+    document.getElementById("hudP2Name").textContent = (document.getElementById("p2Name").value.trim() || "TATSUGIRI").toUpperCase();
+    questions.sort(() => Math.random() - 0.5);
+    loadRound();
+  }
+
+  function loadRound() {
+    document.body.classList.remove("attack-focus");
+    if (currentRound >= questions.length) currentRound = 0;
+    roundLocked = false; p1Stunned = false; p2Stunned = false;
+    document.getElementById("p1Stun").textContent = ""; document.getElementById("p2Stun").textContent = "";
+
+    const qObj = questions[currentRound];
+    document.getElementById("qTitle").textContent = `ROUND ${currentRound + 1}`;
+    document.getElementById("qText").textContent = qObj.q;
+
+    p1Choices = [...qObj.options].sort(() => Math.random() - 0.5);
+    p2Choices = [...qObj.options].sort(() => Math.random() - 0.5);
+    if (JSON.stringify(p1Choices) === JSON.stringify(p2Choices)) p2Choices.reverse();
+
+    const k1 = ["1","2","3","4"], k2 = ["7","8","9","0"];
+    document.getElementById("p1Deck").innerHTML = p1Choices.map((o,i) => `<button class="ans-btn" onclick="handleAnswer(1,${i})"><span class="key-cap">${k1[i]}</span><span>${o}</span></button>`).join("");
+    document.getElementById("p2Deck").innerHTML = p2Choices.map((o,i) => `<button class="ans-btn" onclick="handleAnswer(2,${i})"><span class="key-cap">${k2[i]}</span><span>${o}</span></button>`).join("");
+  }
+
+  function handleAnswer(player, idx) {
+    if (roundLocked || (player === 1 && p1Stunned) || (player === 2 && p2Stunned)) return;
+    const qObj = questions[currentRound];
+    const picked = player === 1 ? p1Choices[idx] : p2Choices[idx];
+
+    if (picked === qObj.correct) {
+      roundLocked = true;
+      document.body.classList.add("attack-focus");
+      document.querySelectorAll(".ans-btn").forEach(b => b.disabled = true);
+      const moveName = player === 1 ? document.getElementById("p1Move").value : document.getElementById("p2Move").value;
+
+      triggerPokemonCutaway(player, moveName, qObj.ref, () => {
+        if (player === 1) { p2Hp = Math.max(0, p2Hp - 1); updateHp(2, p2Hp); }
+        else { p1Hp = Math.max(0, p1Hp - 1); updateHp(1, p1Hp); }
+        if (p1Hp === 0 || p2Hp === 0) setTimeout(() => endGame(player), 8000);
+        else { currentRound++; setTimeout(loadRound, 8000); }
+      });
+    } else {
+      if (player === 1) {
+        p1Stunned = true; document.getElementById("p1Stun").textContent = "❌ WRONG! Stunned 1.5s!";
+        setTimeout(() => { p1Stunned = false; document.getElementById("p1Stun").textContent = ""; }, 1500);
+      } else {
+        p2Stunned = true; document.getElementById("p2Stun").textContent = "❌ WRONG! Stunned 1.5s!";
+        setTimeout(() => { p2Stunned = false; document.getElementById("p2Stun").textContent = ""; }, 1500);
+      }
+    }
+  }
+
+  function updateHp(player, hp) {
+    const bar = document.getElementById(player === 1 ? "p1HpBar" : "p2HpBar");
+    bar.style.width = `${(hp / 10) * 100}%`;
+    bar.style.background = hp <= 1 ? "#ef4444" : (hp <= 3 ? "#facc15" : "#22c55e");
+    document.getElementById(player === 1 ? "p1HpTxt" : "p2HpTxt").textContent = `${hp} / 10`;
+  }
+
+  function endGame(winner) {
+    document.body.classList.remove("attack-focus");
+    document.body.classList.add("game-over");
+    gameFinished = true;
+    victoryWinner = winner;
+    musicMode = "victory";
+    musicStep = 0;
+    if (musicEnabled) playVictoryStep();
+    p1VictoryRotation = p1Avatar.rotation.y;
+    p2VictoryRotation = p2Avatar.rotation.y;
+    const winningAvatar = winner === 1 ? p1Avatar : p2Avatar;
+    const winningPosition = winner === 1 ? P1_POS : P2_POS;
+    orbitTarget.copy(winningPosition).add(new THREE.Vector3(0, 1.05, 0));
+    orbitDistance = 5.6;
+    applyOrbitView();
+    winningAvatar.position.copy(winningPosition);
+    winningAvatar.rotation.x = 0;
+    winningAvatar.rotation.z = 0;
+    winningAvatar.visible = true;
+    document.getElementById("battlePanel").style.display = "none";
+    document.getElementById("pkmnTextbox").style.display = "none";
+    document.getElementById("pkmnHud").style.display = "none";
+    document.getElementById("winnerPanel").style.display = "flex";
+    const name = winner === 1 ? document.getElementById("hudP1Name").textContent : document.getElementById("hudP2Name").textContent;
+    document.getElementById("winHeadline").textContent = `🏆 ${name} WINS THE AQUATIC BATTLE!`;
+    document.getElementById("winDesc").textContent = "Mastered Aquatic Medicine: Fish Tranquilization, Anesthesia & Euthanasia, plus Fish Fungal Diseases (Saprolegniasis, Branchiomycosis, and EUS)!";
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (!battleStarted || e.repeat) return;
+
+    const key = e.key;
+    const code = e.code;
+    const p1Keys = { "1": 0, "2": 1, "3": 2, "4": 3 };
+    const p2Keys = { "7": 0, "8": 1, "9": 2, "0": 3 };
+    const p1Index = p1Keys[key] ?? ({ Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3 }[code]);
+    const p2Index = p2Keys[key] ?? ({ Digit7: 0, Digit8: 1, Digit9: 2, Digit0: 3, Numpad7: 0, Numpad8: 1, Numpad9: 2, Numpad0: 3 }[code]);
+
+    if (p1Index !== undefined) {
+      e.preventDefault();
+      handleAnswer(1, p1Index);
+    } else if (p2Index !== undefined) {
+      e.preventDefault();
+      handleAnswer(2, p2Index);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    const w = document.getElementById("viewportWrap");
+    camera.aspect = w.clientWidth / w.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w.clientWidth, w.clientHeight);
+  });
+</script>
+</body>
+</html>
